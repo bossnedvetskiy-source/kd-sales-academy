@@ -1,7 +1,7 @@
 name: Build Android APK
 on:
   push:
-    branches: [android-build]
+    branches: [dev-academy-18]
     paths: ['.github/workflows/android-apk.yml']
   workflow_dispatch:
 permissions:
@@ -42,13 +42,18 @@ jobs:
             }
           }
           </script></body></html>'''
+          assert 'data-check=' not in s and 'Отмечено вами:' not in s and 'function teacherPrompt' in s
           Path('assets/index.html').write_text(s,encoding='utf-8')
+          import re
+          scripts=re.findall(r'<script>(.*?)</script>',s,re.S)
+          Path('syntax-test.js').write_text('\n'.join(scripts),encoding='utf-8')
           PY
+          node --check syntax-test.js
           cat > AndroidManifest.xml <<'EOF'
-          <manifest xmlns:android="http://schemas.android.com/apk/res/android" package="ru.kuzdvor.academy" android:versionCode="1700" android:versionName="17.0">
-            <uses-sdk android:minSdkVersion="24" android:targetSdkVersion="35"/>
+          <manifest xmlns:android="http://schemas.android.com/apk/res/android" package="ru.kuzdvor.academy.dev" android:versionCode="1800" android:versionName="18.0-dev">
+            <uses-sdk android:minSdkVersion="24" android:targetSdkVersion="34"/>
             <uses-permission android:name="android.permission.INTERNET"/>
-            <application android:label="КД Академия" android:icon="@drawable/kd_icon" android:allowBackup="false" android:usesCleartextTraffic="false" android:theme="@style/AppTheme">
+            <application android:label="КД Академия DEV" android:icon="@drawable/kd_icon" android:allowBackup="false" android:usesCleartextTraffic="false" android:theme="@style/AppTheme">
               <activity android:name=".MainActivity" android:exported="true" android:configChanges="orientation|screenSize|keyboardHidden">
                 <intent-filter><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent-filter>
               </activity>
@@ -68,6 +73,7 @@ jobs:
           import android.net.Uri;
           import android.view.View;
           import android.view.WindowInsets;
+          import android.view.WindowManager;
           import android.webkit.*;
           import android.widget.Toast;
           import java.io.*;
@@ -94,13 +100,10 @@ jobs:
             @Override public void onCreate(Bundle b) {
               super.onCreate(b);
               web=new WebView(this);web.setBackgroundColor(0xfff4f4ef);setContentView(web);
-              if(android.os.Build.VERSION.SDK_INT>=35){
-                web.setOnApplyWindowInsetsListener((v,insets)->{
-                  android.graphics.Insets a=insets.getInsets(WindowInsets.Type.systemBars()|WindowInsets.Type.displayCutout()|WindowInsets.Type.ime());
-                  v.setPadding(a.left,a.top,a.right,a.bottom);return insets;
-                });
-                web.requestApplyInsets();
-              }
+              // Keep WebView inside system bars, including on Android 15/16.
+              if(android.os.Build.VERSION.SDK_INT>=30)getWindow().setDecorFitsSystemWindows(true);
+              getWindow().setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE);
+              getWindow().getDecorView().setSystemUiVisibility(0);
               WebSettings s=web.getSettings();
               s.setJavaScriptEnabled(true);s.setDomStorageEnabled(true);
               s.setAllowFileAccess(false);s.setAllowContentAccess(false);
@@ -138,13 +141,13 @@ jobs:
           zip -j unsigned.apk dex/classes.dex
           "$BT/zipalign" -f -p 4 unsigned.apk aligned.apk
           keytool -genkeypair -keystore "$RUNNER_TEMP/kd-test.jks" -storepass android -keypass android -alias kd-test -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=KD Academy Pilot"
-          "$BT/apksigner" sign --ks "$RUNNER_TEMP/kd-test.jks" --ks-pass pass:android --key-pass pass:android --out out/KD-Academy-17.0.apk aligned.apk
-          "$BT/apksigner" verify --verbose --print-certs out/KD-Academy-17.0.apk | tee out/signature.txt
-          "$BT/aapt" dump badging out/KD-Academy-17.0.apk | tee out/package.txt
-          sha256sum out/KD-Academy-17.0.apk > out/sha256.txt
-          unzip -t out/KD-Academy-17.0.apk
+          "$BT/apksigner" sign --ks "$RUNNER_TEMP/kd-test.jks" --ks-pass pass:android --key-pass pass:android --out out/KD-Academy-18.0-DEV.apk aligned.apk
+          "$BT/apksigner" verify --verbose --print-certs out/KD-Academy-18.0-DEV.apk | tee out/signature.txt
+          "$BT/aapt" dump badging out/KD-Academy-18.0-DEV.apk | tee out/package.txt
+          sha256sum out/KD-Academy-18.0-DEV.apk > out/sha256.txt
+          unzip -t out/KD-Academy-18.0-DEV.apk
       - uses: actions/upload-artifact@v4
         with:
-          name: KD-Academy-17.0-Android
+          name: KD-Academy-18.0-DEV-Android
           path: build/android/out/
           retention-days: 30
