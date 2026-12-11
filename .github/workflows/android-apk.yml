@@ -54,7 +54,7 @@ jobs:
             <uses-sdk android:minSdkVersion="24" android:targetSdkVersion="34"/>
             <uses-permission android:name="android.permission.INTERNET"/>
             <application android:label="КД Академия DEV" android:icon="@drawable/kd_icon" android:allowBackup="false" android:usesCleartextTraffic="false" android:theme="@style/AppTheme">
-              <activity android:name=".MainActivity" android:exported="true" android:configChanges="orientation|screenSize|keyboardHidden">
+              <activity android:name="ru.kuzdvor.academy.MainActivity" android:exported="true" android:configChanges="orientation|screenSize|keyboardHidden">
                 <intent-filter><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent-filter>
               </activity>
             </application>
@@ -142,6 +142,8 @@ jobs:
           "$BT/zipalign" -f -p 4 unsigned.apk aligned.apk
           keytool -genkeypair -keystore "$RUNNER_TEMP/kd-test.jks" -storepass android -keypass android -alias kd-test -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=KD Academy Pilot"
           "$BT/apksigner" sign --ks "$RUNNER_TEMP/kd-test.jks" --ks-pass pass:android --key-pass pass:android --out out/KD-Academy-18.0-DEV.apk aligned.apk
+          "$BT/dexdump" dex/classes.dex > dex-check.txt
+          grep -q "Lru/kuzdvor/academy/MainActivity;" dex-check.txt
           "$BT/apksigner" verify --verbose --print-certs out/KD-Academy-18.0-DEV.apk | tee out/signature.txt
           "$BT/aapt" dump badging out/KD-Academy-18.0-DEV.apk | tee out/package.txt
           sha256sum out/KD-Academy-18.0-DEV.apk > out/sha256.txt
