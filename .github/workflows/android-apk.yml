@@ -1,0 +1,150 @@
+name: Build Android APK
+on:
+  push:
+    branches: [android-build]
+    paths: ['.github/workflows/android-apk.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build native offline wrapper
+        shell: bash
+        run: |
+          set -euo pipefail
+          SDK="$ANDROID_HOME"
+          BT="$SDK/build-tools/35.0.0"
+          PLATFORM="$SDK/platforms/android-35/android.jar"
+          if [[ ! -x "$BT/aapt2" || ! -f "$PLATFORM" ]]; then
+            "$SDK/cmdline-tools/latest/bin/sdkmanager" "platforms;android-35" "build-tools;35.0.0"
+          fi
+          mkdir -p build/android/{assets,classes,dex,res/drawable-nodpi,res/values,src/ru/kuzdvor/academy,out}
+          cd build/android
+          cp ../../icon-512.png res/drawable-nodpi/kd_icon.png
+          python3 - <<'PY'
+          from pathlib import Path
+          s=Path('../../index.html').read_text(encoding='utf-8')
+          assert '<footer id="pwaTools"' in s and 'function launchVoice(field,notice)' in s
+          s=s.split('<footer id="pwaTools"',1)[0]
+          s += '''<script>
+          window.open=function(url){if(url==='https://chatgpt.com/'||url==='https://chatgpt.com')KDNative.openChatGPT();return null;};
+          function launchVoice(field,notice){
+            if(KDNative.copyText(field.value)){
+              notice.textContent='Сценарий скопирован. Вставьте его в ChatGPT и включите голос.';
+              KDNative.openChatGPT();
+            }else{
+              field.closest('details').open=true;field.focus();field.select();
+              notice.textContent='Скопируйте выделенный сценарий и откройте ChatGPT отдельно.';
+            }
+          }
+          </script></body></html>'''
+          Path('assets/index.html').write_text(s,encoding='utf-8')
+          PY
+          cat > AndroidManifest.xml <<'EOF'
+          <manifest xmlns:android="http://schemas.android.com/apk/res/android" package="ru.kuzdvor.academy" android:versionCode="1700" android:versionName="17.0">
+            <uses-sdk android:minSdkVersion="24" android:targetSdkVersion="35"/>
+            <uses-permission android:name="android.permission.INTERNET"/>
+            <application android:label="КД Академия" android:icon="@drawable/kd_icon" android:allowBackup="false" android:usesCleartextTraffic="false" android:theme="@style/AppTheme">
+              <activity android:name=".MainActivity" android:exported="true" android:configChanges="orientation|screenSize|keyboardHidden">
+                <intent-filter><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent-filter>
+              </activity>
+            </application>
+          </manifest>
+          EOF
+          cat > res/values/styles.xml <<'EOF'
+          <resources><style name="AppTheme" parent="android:style/Theme.Material.Light.NoActionBar"><item name="android:windowBackground">#f4f4ef</item><item name="android:colorAccent">#25644e</item><item name="android:statusBarColor">#193c33</item><item name="android:navigationBarColor">#193c33</item><item name="android:windowLightStatusBar">false</item><item name="android:windowActionModeOverlay">true</item></style></resources>
+          EOF
+          cat > src/ru/kuzdvor/academy/MainActivity.java <<'EOF'
+          package ru.kuzdvor.academy;
+          import android.app.Activity;
+          import android.os.Bundle;
+          import android.content.ClipData;
+          import android.content.ClipboardManager;
+          import android.content.Intent;
+          import android.net.Uri;
+          import android.view.View;
+          import android.view.WindowInsets;
+          import android.webkit.*;
+          import android.widget.Toast;
+          import java.io.*;
+          import java.util.Collections;
+          public class MainActivity extends Activity {
+            private static final String HOME="https://appassets.androidplatform.net/assets/index.html";
+            private WebView web;
+            private void openChat() {
+              runOnUiThread(() -> {
+                try { startActivity(new Intent(Intent.ACTION_VIEW,Uri.parse("https://chatgpt.com/"))); }
+                catch(Exception e) { Toast.makeText(this,"Откройте ChatGPT вручную.",Toast.LENGTH_LONG).show(); }
+              });
+            }
+            public class NativeBridge {
+              @JavascriptInterface public boolean copyText(String s) {
+                if(s==null||s.length()>100000)return false;
+                try {
+                  ClipboardManager c=(ClipboardManager)getSystemService(CLIPBOARD_SERVICE);
+                  c.setPrimaryClip(ClipData.newPlainText("КД — сценарий",s));return true;
+                }catch(Exception e){return false;}
+              }
+              @JavascriptInterface public void openChatGPT(){openChat();}
+            }
+            @Override public void onCreate(Bundle b) {
+              super.onCreate(b);
+              web=new WebView(this);web.setBackgroundColor(0xfff4f4ef);setContentView(web);
+              if(android.os.Build.VERSION.SDK_INT>=35){
+                web.setOnApplyWindowInsetsListener((v,insets)->{
+                  android.graphics.Insets a=insets.getInsets(WindowInsets.Type.systemBars()|WindowInsets.Type.displayCutout()|WindowInsets.Type.ime());
+                  v.setPadding(a.left,a.top,a.right,a.bottom);return insets;
+                });
+                web.requestApplyInsets();
+              }
+              WebSettings s=web.getSettings();
+              s.setJavaScriptEnabled(true);s.setDomStorageEnabled(true);
+              s.setAllowFileAccess(false);s.setAllowContentAccess(false);
+              s.setMixedContentMode(WebSettings.MIXED_CONTENT_NEVER_ALLOW);
+              s.setSupportMultipleWindows(false);
+              s.setJavaScriptCanOpenWindowsAutomatically(false);
+              web.addJavascriptInterface(new NativeBridge(),"KDNative");
+              web.setWebViewClient(new WebViewClient(){
+                @Override public WebResourceResponse shouldInterceptRequest(WebView v,WebResourceRequest r){
+                  if(HOME.equals(r.getUrl().toString())){
+                    try{return new WebResourceResponse("text/html","UTF-8",200,"OK",Collections.singletonMap("Cache-Control","no-store"),getAssets().open("index.html"));}
+                    catch(IOException e){return new WebResourceResponse("text/plain","UTF-8",500,"Error",Collections.emptyMap(),new ByteArrayInputStream(new byte[0]));}
+                  }
+                  return new WebResourceResponse("text/plain","UTF-8",403,"Blocked",Collections.emptyMap(),new ByteArrayInputStream(new byte[0]));
+                }
+                @Override public boolean shouldOverrideUrlLoading(WebView v,WebResourceRequest r){
+                  String u=r.getUrl().toString();
+                  if(HOME.equals(u))return false;
+                  if("https".equals(r.getUrl().getScheme())&&"chatgpt.com".equals(r.getUrl().getHost())&&r.isForMainFrame())openChat();
+                  return true;
+                }
+              });
+              web.loadUrl(HOME);
+            }
+            @Override public void onBackPressed(){
+              if(web!=null)web.evaluateJavascript("(function(){var b=document.getElementById('homeBtn');if(b&&!b.hidden){b.click();return true}return false})()",r->{if(!"true".equals(r))finish();});
+              else super.onBackPressed();
+            }
+          }
+          EOF
+          "$BT/aapt2" compile --dir res -o compiled.zip
+          "$BT/aapt2" link -I "$PLATFORM" --manifest AndroidManifest.xml -A assets -o unsigned.apk compiled.zip
+          javac -encoding UTF-8 -source 8 -target 8 -bootclasspath "$PLATFORM" -d classes src/ru/kuzdvor/academy/MainActivity.java
+          "$BT/d8" --lib "$PLATFORM" --min-api 24 --output dex $(find classes -name '*.class')
+          zip -j unsigned.apk dex/classes.dex
+          "$BT/zipalign" -f -p 4 unsigned.apk aligned.apk
+          keytool -genkeypair -keystore "$RUNNER_TEMP/kd-test.jks" -storepass android -keypass android -alias kd-test -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=KD Academy Pilot"
+          "$BT/apksigner" sign --ks "$RUNNER_TEMP/kd-test.jks" --ks-pass pass:android --key-pass pass:android --out out/KD-Academy-17.0.apk aligned.apk
+          "$BT/apksigner" verify --verbose --print-certs out/KD-Academy-17.0.apk | tee out/signature.txt
+          "$BT/aapt" dump badging out/KD-Academy-17.0.apk | tee out/package.txt
+          sha256sum out/KD-Academy-17.0.apk > out/sha256.txt
+          unzip -t out/KD-Academy-17.0.apk
+      - uses: actions/upload-artifact@v4
+        with:
+          name: KD-Academy-17.0-Android
+          path: build/android/out/
+          retention-days: 30
