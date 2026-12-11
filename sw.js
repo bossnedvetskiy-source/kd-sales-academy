@@ -1,7 +1,7 @@
 /* Scope-isolated, content-verified offline cache. No automatic mid-lesson reload. */
-const VERSION='17.0-pwa-public-1';
+const VERSION='18.0-pwa-dev-1';
 const FILES={
-  "index.html": "dcdcf282f92847d6890a0ca977ce928842d2c135f5a62143cbfdd70ae59c571f",
+  "index.html": "16197f1ef2e59a0e766650b159638967757dda858b262b994f5b1c141cb96344",
   "manifest.webmanifest": "5fb543ea7548533046d1efe9be4a523e99a8a762848563f5c56a8412826b5c0d",
   "pwa.js": "814dfb6ddf9f9d0aa9497e4336675e603a1cccbfd02d520ae65697da793f765b",
   "icon.svg": "9d45ff3f1a081338c16b6ddb212ff079413c74da79676163b09ce6900d7a2cc7",
