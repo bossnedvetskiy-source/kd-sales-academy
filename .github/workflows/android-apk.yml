@@ -133,7 +133,7 @@ jobs:
           EOF
           "$BT/aapt2" compile --dir res -o compiled.zip
           "$BT/aapt2" link -I "$PLATFORM" --manifest AndroidManifest.xml -A assets -o unsigned.apk compiled.zip
-          javac -encoding UTF-8 -source 8 -target 8 -bootclasspath "$PLATFORM" -d classes src/ru/kuzdvor/academy/MainActivity.java
+          javac -encoding UTF-8 -source 8 -target 8 -classpath "$PLATFORM" -d classes src/ru/kuzdvor/academy/MainActivity.java
           "$BT/d8" --lib "$PLATFORM" --min-api 24 --output dex $(find classes -name '*.class')
           zip -j unsigned.apk dex/classes.dex
           "$BT/zipalign" -f -p 4 unsigned.apk aligned.apk
